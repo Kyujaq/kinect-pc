@@ -11,4 +11,9 @@ build/
 __pycache__/
 *.pyc
 .venv/
+.venv-kinect/
+.venv-yolo/
+*.egg-info/
+kernel.errors.txt
+/yolo26n.onnx
 
