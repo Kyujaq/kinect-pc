@@ -1,0 +1,19 @@
+{
+  "type": "vision_result.v1",
+  "ts": 0,
+  "source": "kinect-body",
+  "request_id": "req-0001",
+  "status": "pending|final|error",
+  "summary": "",
+  "objects": [],
+  "actions": [],
+  "confidence": 0.0,
+  "artifacts": {
+    "snapshot_url": "",
+    "crop_url": ""
+  },
+  "error": {
+    "code": "",
+    "message": ""
+  }
+}

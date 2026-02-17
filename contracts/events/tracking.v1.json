@@ -1,0 +1,27 @@
+{
+  "type": "tracking.v1",
+  "ts": 0,
+  "source": "kinect-body",
+  "frame": {
+    "w": 0,
+    "h": 0
+  },
+  "target": {
+    "id": "person_0",
+    "center_xy": [
+      0,
+      0
+    ],
+    "depth_m": 0.0,
+    "confidence": 0.0
+  },
+  "pose": {
+    "skeleton": [],
+    "facing": "unknown"
+  },
+  "identity": {
+    "locked": false,
+    "label": "",
+    "lock_ttl_s": 0
+  }
+}

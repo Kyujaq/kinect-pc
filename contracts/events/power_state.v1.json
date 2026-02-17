@@ -1,0 +1,9 @@
+{
+  "type": "power_state.v1",
+  "ts": 0,
+  "source": "pi-head",
+  "device": "kinect-body",
+  "state": "sleep|waking|awake|cooldown",
+  "reason": "presence|wakeword|manual|timeout",
+  "ttl_s": 0
+}

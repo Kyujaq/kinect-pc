@@ -1,0 +1,10 @@
+Example linux-voice-assistant command hooks:
+
+--stt-start-command "python3 /path/to/services/voice_event_publisher.py --event stt_start"
+--stt-stop-command "python3 /path/to/services/voice_event_publisher.py --event stt_stop"
+
+Manual identity lock example:
+python3 /path/to/services/voice_event_publisher.py --event wakeword --identity quentin
+
+Phrase intent example:
+python3 /path/to/services/voice_event_publisher.py --event wakeword --text "look at what im holding" --identity quentin

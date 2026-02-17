@@ -1,0 +1,2 @@
+"""Glados-Kinect adapters package."""
+

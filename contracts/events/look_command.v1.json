@@ -1,0 +1,10 @@
+{
+  "type": "look_command.v1",
+  "ts": 0,
+  "source": "pi-head",
+  "kind": "look_me|look_her|look_him|look_holding|look_room|look_generic",
+  "text": "look at me",
+  "tasks": [],
+  "identity": "quentin",
+  "ttl_s": 120
+}

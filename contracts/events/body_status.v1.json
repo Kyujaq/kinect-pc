@@ -1,0 +1,7 @@
+{
+  "type": "body_status.v1",
+  "ts": 0,
+  "source": "kinect-body",
+  "state": "running|stopped",
+  "video_source": "kinect_v2|opencv_webcam|none"
+}

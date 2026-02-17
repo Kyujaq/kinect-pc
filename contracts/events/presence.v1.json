@@ -1,0 +1,15 @@
+{
+  "type": "presence.v1",
+  "ts": 0,
+  "source": "pi-head",
+  "camera_id": "head_cam_0",
+  "presence": true,
+  "confidence": 0.0,
+  "motion": {
+    "detected": false,
+    "level": 0.0
+  },
+  "hints": {
+    "direction": "left|right|center|unknown"
+  }
+}

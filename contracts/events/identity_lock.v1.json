@@ -1,0 +1,8 @@
+{
+  "type": "identity_lock.v1",
+  "ts": 0,
+  "source": "server-brain",
+  "identity": "quentin",
+  "reason": "face_match|bluetooth|manual|voice",
+  "ttl_s": 120
+}

@@ -1,0 +1,8 @@
+{
+  "type": "identity_state.v1",
+  "ts": 0,
+  "source": "kinect-body",
+  "identity": "quentin",
+  "state": "locked|expired|released",
+  "ttl_s": 0
+}
