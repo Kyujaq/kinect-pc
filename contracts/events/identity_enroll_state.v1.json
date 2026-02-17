@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "identity_enroll_state.v1",
+  "type": "object",
+  "required": ["type", "ts", "source", "name", "state"],
+  "properties": {
+    "type": { "const": "identity_enroll_state.v1" },
+    "ts": { "type": "number" },
+    "source": { "type": "string" },
+    "name": { "type": "string", "minLength": 1 },
+    "state": {
+      "type": "string",
+      "enum": ["pending_consent", "capturing", "completed", "cancelled", "failed"]
+    },
+    "prompt": { "type": "string" },
+    "progress": { "type": "integer", "minimum": 0 },
+    "target_count": { "type": "integer", "minimum": 0 },
+    "samples_dir": { "type": "string" },
+    "reason": { "type": "string" }
+  },
+  "additionalProperties": true
+}

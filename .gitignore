@@ -16,4 +16,6 @@ __pycache__/
 *.egg-info/
 kernel.errors.txt
 /yolo26n.onnx
+config/identities.json
+data/identity_samples/
 

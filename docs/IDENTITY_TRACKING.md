@@ -53,5 +53,35 @@ Use hysteresis:
 ## Current Repo Support
 
 - Contract: `contracts/events/identity_lock.v1.json`
+- Contract: `contracts/events/identity_unknown.v1.json`
 - Topic map: `src/glados_kinect/topics.py`
 - Runtime stub support: `services/body_tracker.py`
+
+## Discovery Policy (Current Runtime)
+
+- If identity is locked, discovery matching is skipped.
+- Discovery ignores identities already in `active` set.
+- If no free enrolled identities are available, runtime emits `gk/body/identity/unknown` with `hook=who_is_this`.
+- Manual enrollment/labeling API:
+  - `GET /api/identity/status`
+  - `POST /api/identity/label` with `{ "name": "quentin", "lock": true }`
+  - `POST /api/identity/clear_lock`
+
+## Enrollment Scaffold (Thumbs-Up Consent)
+
+- Voice hook parses phrases like `"this is X"` and publishes `identity_enroll_request.v1`.
+- Body publishes `identity_enroll_state.v1` with prompt:
+  - `"Understood. Hi X. ... please give a thumbs up."`
+- Consent can come from:
+  - MQTT `gesture.v1` with `gesture=thumbs_up` and confidence threshold.
+  - Manual API `POST /api/identity/enroll/confirm`.
+- After consent, body captures a few target crops into `data/identity_samples/<name>/`.
+  - Capture cadence is ~1.0s between samples to allow pose variation.
+  - Samples are face-focused (face hint first, head-region fallback).
+- On completion, identity is added to enrolled list and lock is applied.
+
+Endpoints:
+- `GET /api/identity/enroll/status`
+- `POST /api/identity/enroll/start` with `{ "name": "Alex", "sample_count": 8 }`
+- `POST /api/identity/enroll/confirm`
+- `POST /api/identity/enroll/cancel`

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "face_state.v1",
+  "type": "object",
+  "required": ["type", "ts", "source", "face"],
+  "properties": {
+    "type": { "const": "face_state.v1" },
+    "ts": { "type": "number" },
+    "source": { "type": "string" },
+    "frame": {
+      "type": "object",
+      "properties": {
+        "w": { "type": "integer" },
+        "h": { "type": "integer" }
+      },
+      "additionalProperties": true
+    },
+    "face": {
+      "type": "object",
+      "properties": {
+        "center_xy": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "bbox_xyxy": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "confidence": { "type": "number" },
+        "name": { "type": "string" },
+        "expression": { "type": "string" },
+        "expression_confidence": { "type": "number" }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

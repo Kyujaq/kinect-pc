@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "identity_enroll_request.v1",
+  "type": "object",
+  "required": ["type", "ts", "source", "name"],
+  "properties": {
+    "type": { "const": "identity_enroll_request.v1" },
+    "ts": { "type": "number" },
+    "source": { "type": "string" },
+    "name": { "type": "string", "minLength": 1 },
+    "text": { "type": "string" },
+    "consent_required": { "type": "boolean" },
+    "confirm_via": { "type": "string", "enum": ["thumbs_up"] },
+    "sample_count": { "type": "integer", "minimum": 1, "maximum": 50 }
+  },
+  "additionalProperties": true
+}

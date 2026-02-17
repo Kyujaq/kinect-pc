@@ -13,7 +13,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
 from glados_kinect.bus import MqttBus
 from glados_kinect.config import MqttConfig
-from glados_kinect.intent_parser import parse_look_command
+from glados_kinect.intent_parser import parse_identity_enroll_command, parse_look_command
 from glados_kinect.topics import TOPICS
 
 
@@ -75,6 +75,24 @@ def main() -> None:
                         "identity": identity,
                         "reason": "voice",
                         "ttl_s": 120,
+                    },
+                )
+
+        enroll = parse_identity_enroll_command(phrase)
+        if enroll.get("kind") == "identity_introduce":
+            name = str(enroll.get("name") or "").strip()
+            if name:
+                bus.publish_json(
+                    TOPICS["identity_enroll_request"],
+                    {
+                        "type": "identity_enroll_request.v1",
+                        "ts": ts,
+                        "source": "pi-head",
+                        "name": name,
+                        "text": phrase,
+                        "consent_required": True,
+                        "confirm_via": "thumbs_up",
+                        "sample_count": 8,
                     },
                 )
 

@@ -8,6 +8,7 @@ import socket
 import sys
 import threading
 import time
+import os
 from typing import Optional
 
 import requests
@@ -24,6 +25,10 @@ def now() -> float:
 
 
 def target_present(pose: dict) -> bool:
+    max_age_s = float(os.getenv("HEAD_POSE_MAX_AGE_S", "1.5") or "1.5")
+    ts = float(pose.get("ts") or 0.0)
+    if ts > 0 and (now() - ts) > max_age_s:
+        return False
     return bool(pose.get("faces") or pose.get("people") or (pose.get("roi") or {}).get("xyxy"))
 
 
@@ -96,16 +101,40 @@ def main() -> None:
         present = target_present(pose or {})
         if pose:
             faces = pose.get("faces") or []
+            focus_face = pose.get("focus_face") or {}
             frame = pose.get("frame") or {}
             fw = int(frame.get("w") or 0)
             fh = int(frame.get("h") or 0)
             if faces and fw > 0 and fh > 0:
                 best = max(faces, key=lambda f: float(f.get("conf", 0.0) or 0.0))
+                fbb = focus_face.get("bbox_xyxy") or []
+                if isinstance(fbb, list) and len(fbb) == 4:
+                    best = dict(best)
+                    best["bbox_xyxy"] = list(fbb)
+                    if focus_face.get("name"):
+                        best["name"] = str(focus_face.get("name") or "")
+                    fem = focus_face.get("emotion") or {}
+                    if isinstance(fem, dict):
+                        best["emotion"] = dict(fem)
                 bb = best.get("bbox_xyxy") or []
                 if isinstance(bb, list) and len(bb) == 4:
                     x1, y1, x2, y2 = [int(v) for v in bb]
                     cx = int((x1 + x2) * 0.5)
                     cy = int((y1 + y2) * 0.5)
+                    emotion = best.get("emotion") or {}
+                    expr = str(best.get("expression") or best.get("emotion") or emotion.get("label") or "").strip()
+                    expr_stale = bool(emotion.get("stale")) if isinstance(emotion, dict) else False
+                    expr_observed_ts = float(emotion.get("observed_ts") or 0.0) if isinstance(emotion, dict) else 0.0
+                    expr_conf = 0.0
+                    try:
+                        expr_conf = float(
+                            best.get("expression_confidence")
+                            or best.get("emotion_confidence")
+                            or emotion.get("conf")
+                            or 0.0
+                        )
+                    except Exception:
+                        expr_conf = 0.0
                     bus.publish_json(
                         TOPICS["face_hint"],
                         {
@@ -118,6 +147,25 @@ def main() -> None:
                                 "bbox_xyxy": [x1, y1, x2, y2],
                                 "confidence": float(best.get("conf", 0.0) or 0.0),
                                 "name": str(best.get("name") or ""),
+                            },
+                        },
+                    )
+                    bus.publish_json(
+                        TOPICS["face_state"],
+                        {
+                            "type": "face_state.v1",
+                            "ts": ts,
+                            "source": head.source_name,
+                            "frame": {"w": fw, "h": fh},
+                            "face": {
+                                "center_xy": [cx, cy],
+                                "bbox_xyxy": [x1, y1, x2, y2],
+                                "confidence": float(best.get("conf", 0.0) or 0.0),
+                                "name": str(best.get("name") or ""),
+                                "expression": expr,
+                                "expression_confidence": expr_conf,
+                                "expression_stale": bool(expr_stale),
+                                "expression_observed_ts": expr_observed_ts,
                             },
                         },
                     )

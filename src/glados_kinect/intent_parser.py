@@ -40,3 +40,24 @@ def parse_look_command(text: str) -> dict[str, Any]:
 
     return {"kind": "none"}
 
+
+def parse_identity_enroll_command(text: str) -> dict[str, Any]:
+    raw = (text or "").strip()
+    normalized = re.sub(r"\s+", " ", raw.lower())
+    if not normalized:
+        return {"kind": "none"}
+
+    m = re.search(r"(?:this is|meet)\s+([a-z][a-z '\-]{0,30})$", normalized)
+    if not m:
+        return {"kind": "none"}
+    name_raw = (m.group(1) or "").strip(" .,!?:;")
+    if not name_raw:
+        return {"kind": "none"}
+    parts = [p for p in re.split(r"\s+", name_raw) if p]
+    if not parts:
+        return {"kind": "none"}
+    # Keep first token for now to avoid ambiguity until multi-name identities are supported.
+    name = parts[0].strip(" '-")
+    if not name:
+        return {"kind": "none"}
+    return {"kind": "identity_introduce", "name": name.title()}

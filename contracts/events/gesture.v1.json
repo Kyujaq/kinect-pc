@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "gesture.v1",
+  "type": "object",
+  "required": ["type", "ts", "source", "gesture"],
+  "properties": {
+    "type": { "const": "gesture.v1" },
+    "ts": { "type": "number" },
+    "source": { "type": "string" },
+    "gesture": { "type": "string" },
+    "confidence": { "type": "number" }
+  },
+  "additionalProperties": true
+}
