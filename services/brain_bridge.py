@@ -70,8 +70,21 @@ def main() -> None:
         }
         update_letta_block(cfg, payload)
 
+    def on_gesture(event: dict) -> None:
+        gesture = str(event.get("gesture") or "")
+        confidence = float(event.get("confidence") or 0.0)
+        if not gesture:
+            return
+        update_letta_block(cfg, {
+            "ts": event.get("ts", time.time()),
+            "status": "gesture",
+            "summary": f"[Gesture] {gesture} detected",
+            "conf": confidence,
+        })
+
     bus.subscribe_json(TOPICS["presence"], on_presence)
     bus.subscribe_json(TOPICS["vision_result"], on_vision_result)
+    bus.subscribe_json(TOPICS["gesture"], on_gesture)
     bus.loop_forever()
 
 

@@ -91,6 +91,27 @@ def main() -> None:
 
     bus.subscribe_json(TOPICS["tracking"], on_body_tracking)
 
+    def on_gesture(event: dict) -> None:
+        gesture = str(event.get("gesture") or "")
+        source = str(event.get("source") or "")
+        if source == head.source_name:
+            return  # ignore own events
+        if gesture == "wave":
+            # Wave wakes kinect — same as PIR trigger
+            bus.publish_json(
+                TOPICS["power_state"],
+                {
+                    "type": "power_state.v1",
+                    "ts": now(),
+                    "source": head.source_name,
+                    "device": "kinect-body",
+                    "state": "alert",
+                    "reason": "gesture:wave",
+                },
+            )
+
+    bus.subscribe_json(TOPICS["gesture"], on_gesture)
+
     last_seen_ts = 0.0
     body_awake = False
     last_mode = "idle"
