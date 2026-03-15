@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Head bridge: polls pi-vision, publishes presence/power events, requests body wake."""
+"""Head bridge: publishes presence/power events from body tracking MQTT."""
 
 from __future__ import annotations
 
@@ -20,16 +20,43 @@ from glados_kinect.config import HeadConfig, MqttConfig
 from glados_kinect.topics import TOPICS
 
 
+KINECT_HUB_URL = os.getenv("KINECT_HUB_URL", "http://localhost:9070")
+HA_URL        = os.getenv("HA_URL", "http://192.168.2.205:9123")
+HA_TOKEN      = os.getenv("HA_TOKEN", "")
+HA_TOGGLE     = "input_boolean.kinect_room_occupied"
+
+
+def _ha_set_toggle(state: str) -> None:
+    if not HA_TOKEN:
+        return
+    try:
+        requests.post(
+            f"{HA_URL}/api/services/input_boolean/turn_{state}",
+            headers={"Authorization": f"Bearer {HA_TOKEN}"},
+            json={"entity_id": HA_TOGGLE},
+            timeout=2,
+        )
+    except Exception:
+        pass
+
+
+def ha_toggle_on() -> bool:
+    """Return True if the HA kinect_room_occupied toggle is on (or HA unreachable)."""
+    if not HA_TOKEN:
+        return True  # no token configured — default to always run
+    try:
+        r = requests.get(
+            f"{HA_URL}/api/states/{HA_TOGGLE}",
+            headers={"Authorization": f"Bearer {HA_TOKEN}"},
+            timeout=2,
+        )
+        return r.json().get("state", "on") == "on"
+    except Exception:
+        return True  # fail open — don't kill kinect if HA is unreachable
+
+
 def now() -> float:
     return time.time()
-
-
-def target_present(pose: dict) -> bool:
-    max_age_s = float(os.getenv("HEAD_POSE_MAX_AGE_S", "1.5") or "1.5")
-    ts = float(pose.get("ts") or 0.0)
-    if ts > 0 and (now() - ts) > max_age_s:
-        return False
-    return bool(pose.get("faces") or pose.get("people") or (pose.get("roi") or {}).get("xyxy"))
 
 
 def wake_on_lan(mac: str, broadcast: str) -> bool:
@@ -49,22 +76,28 @@ def wake_on_lan(mac: str, broadcast: str) -> bool:
         return False
 
 
-def fetch_pose(pose_url: str, timeout_s: float = 1.2) -> Optional[dict]:
+def kinect_start() -> bool:
     try:
-        response = requests.get(pose_url, timeout=timeout_s)
-        response.raise_for_status()
-        return response.json()
+        r = requests.post(f"{KINECT_HUB_URL}/api/start_kinect_only", timeout=3)
+        return r.json().get("ok", False)
     except Exception:
-        return None
+        return False
 
 
-def set_runtime(runtime_url: str, infer_fps: float, enabled: bool) -> None:
-    payload = {
-        "infer_fps": infer_fps,
-        "preview_max_fps": infer_fps,
-        "inference_enabled": enabled,
-    }
-    requests.post(runtime_url, json=payload, timeout=1.5)
+def kinect_stop() -> bool:
+    try:
+        r = requests.post(f"{KINECT_HUB_URL}/api/stop", timeout=3)
+        return r.json().get("ok", False)
+    except Exception:
+        return False
+
+
+def kinect_hub_state() -> str:
+    try:
+        r = requests.get(f"{KINECT_HUB_URL}/api/status", timeout=3)
+        return r.json().get("state", "unknown")
+    except Exception:
+        return "unknown"
 
 
 def main() -> None:
@@ -91,13 +124,27 @@ def main() -> None:
 
     bus.subscribe_json(TOPICS["tracking"], on_body_tracking)
 
+    # PIR / external power_state: on alert from another source -> wake up
+    def on_pir_power_state(event: dict) -> None:
+        source = str(event.get("source", ""))
+        if source == head.source_name:
+            return  # ignore own events
+        state = str(event.get("state", ""))
+        if state in ("alert", "awake", "waking"):
+            _ha_set_toggle("on")
+            kinect_start()
+
+    bus.subscribe_json(TOPICS["power_state"], on_pir_power_state)
+
+    # Gesture: wave wakes kinect — same as PIR trigger
     def on_gesture(event: dict) -> None:
         gesture = str(event.get("gesture") or "")
         source = str(event.get("source") or "")
         if source == head.source_name:
             return  # ignore own events
         if gesture == "wave":
-            # Wave wakes kinect — same as PIR trigger
+            _ha_set_toggle("on")
+            kinect_start()
             bus.publish_json(
                 TOPICS["power_state"],
                 {
@@ -112,94 +159,39 @@ def main() -> None:
 
     bus.subscribe_json(TOPICS["gesture"], on_gesture)
 
-    last_seen_ts = 0.0
+    # Watchdog: HA toggle is the only authority on whether kinect should run
+    # toggle ON  -> restart kinect if stopped
+    # toggle OFF -> stop kinect if running
+    # head_bridge only sets toggle ON (when it detects someone)
+    # turning it OFF is HA's job (automations: watch sleep, other room, manual)
+    def watchdog_loop() -> None:
+        time.sleep(15)  # let kinect_hub initialise first
+        while True:
+            try:
+                toggle = ha_toggle_on()
+                state = kinect_hub_state()
+                if toggle and state == "stopped":
+                    kinect_start()
+                elif not toggle and state == "running":
+                    kinect_stop()
+            except Exception:
+                pass
+            time.sleep(30)
+
+    threading.Thread(target=watchdog_loop, daemon=True, name="kinect-watchdog").start()
+
     body_awake = False
     last_mode = "idle"
 
     while True:
         ts = now()
-        pose = fetch_pose(head.pose_url)
-        present = target_present(pose or {})
-        if pose:
-            faces = pose.get("faces") or []
-            focus_face = pose.get("focus_face") or {}
-            frame = pose.get("frame") or {}
-            fw = int(frame.get("w") or 0)
-            fh = int(frame.get("h") or 0)
-            if faces and fw > 0 and fh > 0:
-                best = max(faces, key=lambda f: float(f.get("conf", 0.0) or 0.0))
-                fbb = focus_face.get("bbox_xyxy") or []
-                if isinstance(fbb, list) and len(fbb) == 4:
-                    best = dict(best)
-                    best["bbox_xyxy"] = list(fbb)
-                    if focus_face.get("name"):
-                        best["name"] = str(focus_face.get("name") or "")
-                    fem = focus_face.get("emotion") or {}
-                    if isinstance(fem, dict):
-                        best["emotion"] = dict(fem)
-                bb = best.get("bbox_xyxy") or []
-                if isinstance(bb, list) and len(bb) == 4:
-                    x1, y1, x2, y2 = [int(v) for v in bb]
-                    cx = int((x1 + x2) * 0.5)
-                    cy = int((y1 + y2) * 0.5)
-                    emotion = best.get("emotion") or {}
-                    expr = str(best.get("expression") or best.get("emotion") or emotion.get("label") or "").strip()
-                    expr_stale = bool(emotion.get("stale")) if isinstance(emotion, dict) else False
-                    expr_observed_ts = float(emotion.get("observed_ts") or 0.0) if isinstance(emotion, dict) else 0.0
-                    expr_conf = 0.0
-                    try:
-                        expr_conf = float(
-                            best.get("expression_confidence")
-                            or best.get("emotion_confidence")
-                            or emotion.get("conf")
-                            or 0.0
-                        )
-                    except Exception:
-                        expr_conf = 0.0
-                    bus.publish_json(
-                        TOPICS["face_hint"],
-                        {
-                            "type": "face_hint.v1",
-                            "ts": ts,
-                            "source": head.source_name,
-                            "frame": {"w": fw, "h": fh},
-                            "face": {
-                                "center_xy": [cx, cy],
-                                "bbox_xyxy": [x1, y1, x2, y2],
-                                "confidence": float(best.get("conf", 0.0) or 0.0),
-                                "name": str(best.get("name") or ""),
-                            },
-                        },
-                    )
-                    bus.publish_json(
-                        TOPICS["face_state"],
-                        {
-                            "type": "face_state.v1",
-                            "ts": ts,
-                            "source": head.source_name,
-                            "frame": {"w": fw, "h": fh},
-                            "face": {
-                                "center_xy": [cx, cy],
-                                "bbox_xyxy": [x1, y1, x2, y2],
-                                "confidence": float(best.get("conf", 0.0) or 0.0),
-                                "name": str(best.get("name") or ""),
-                                "expression": expr,
-                                "expression_confidence": expr_conf,
-                                "expression_stale": bool(expr_stale),
-                                "expression_observed_ts": expr_observed_ts,
-                            },
-                        },
-                    )
-        if present:
-            last_seen_ts = ts
+
+        # presence from body tracking MQTT
         with body_seen_lock:
-            if body_seen_ts > last_seen_ts:
-                last_seen_ts = body_seen_ts
+            present = body_seen_ts > 0 and (now() - body_seen_ts) <= head.active_hold_s
 
-        active = present or ((ts - last_seen_ts) <= head.active_hold_s)
-        should_sleep = (ts - last_seen_ts) > head.idle_to_sleep_s
-
-        if active and not body_awake:
+        if present and not body_awake:
+            _ha_set_toggle("on")
             woke = wake_on_lan(head.wol_mac, head.wol_broadcast)
             bus.publish_json(
                 TOPICS["power_state"],
@@ -215,30 +207,12 @@ def main() -> None:
             )
             body_awake = True
 
-        if should_sleep and body_awake:
-            bus.publish_json(
-                TOPICS["power_state"],
-                {
-                    "type": "power_state.v1",
-                    "ts": ts,
-                    "source": head.source_name,
-                    "device": "kinect-body",
-                    "state": "cooldown",
-                    "reason": "timeout",
-                    "ttl_s": int(head.idle_to_sleep_s),
-                },
-            )
+        if not present and body_awake:
             body_awake = False
 
-        mode = "active" if active else "idle"
+        mode = "active" if present else "idle"
         if mode != last_mode:
-            try:
-                if mode == "active":
-                    set_runtime(head.runtime_url, infer_fps=8.0, enabled=True)
-                else:
-                    set_runtime(head.runtime_url, infer_fps=2.0, enabled=False)
-            except Exception:
-                pass
+            pass  # set_runtime disabled -- pi_vision runtime URL offline
             last_mode = mode
 
         bus.publish_json(
