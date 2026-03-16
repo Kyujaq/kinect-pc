@@ -1,0 +1,26 @@
+[Unit]
+Description=Kinect Mic Receiver (stream from laptop to PulseAudio)
+After=pipewire.service pipewire-pulse.service sound.target
+Wants=pipewire.service pipewire-pulse.service
+
+[Service]
+Type=simple
+User=qjaq
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+ExecStartPre=/usr/bin/bash -c \
+    'pactl load-module module-null-sink \
+     sink_name=kinect_source_null \
+     sink_properties=device.description="Kinect Laptop Mic" \
+     2>/dev/null || true'
+ExecStartPre=/usr/bin/bash -c \
+    'pactl load-module module-virtual-source \
+     source_name=kinect_mic \
+     master=kinect_source_null.monitor \
+     source_properties=device.description="Kinect_Mic" \
+     2>/dev/null || true'
+ExecStart=/usr/bin/python3 /home/qjaq/assistant-node/kinect_mic_receiver.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
