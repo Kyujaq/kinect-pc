@@ -14,6 +14,8 @@ TOPICS = {
     "identity_enroll_request": "gk/brain/identity/enroll/request",
     "identity_enroll_state": "gk/body/identity/enroll/state",
     "gesture": "gk/body/gesture",
+    "gesture_attention": "gk/gesture/attention",
+    "audio_beam": "gk/body/audio_beam",
     "look_command": "gk/brain/look/command",
     "body_status": "gk/body/status",
 }
