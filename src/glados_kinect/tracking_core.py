@@ -101,10 +101,8 @@ class SingleTargetTracker:
         self._hog_stride = (12, 12)
         self._hog_padding = (8, 8)
 
-        self._face = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-        self._profile = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_profileface.xml")
         self._yolo_loaded = False
-        self._yolo_backend = "cascade_fallback"
+        self._yolo_backend = "none"
         self._yolo_net = None
         self._yolo_runtime = (os.getenv("GK_YOLO_RUNTIME", "opencv") or "opencv").strip().lower()
         self._yolo_ultra = None
@@ -429,67 +427,13 @@ class SingleTargetTracker:
                     if (0.08 * w) <= cx <= (0.92 * w) and (0.16 * h) <= cy <= (0.90 * h):
                         boxes.append(cand)
 
-        # YOLO person detector replaces the heavy legacy detect section when model is available.
+        # YOLO person detector — only source of detections when loaded.
         if self._yolo_loaded:
             if self._yolo_runtime == "ultralytics":
                 boxes.extend(self._run_yolo_people_ultralytics(frame))
             else:
                 boxes.extend(self._run_yolo_people(frame))
-            return boxes
 
-        # Fallback only when YOLO model is not available.
-        try:
-            sw = max(320, int(frame.shape[1] * 0.5))
-            sh = max(180, int(frame.shape[0] * 0.5))
-            small = cv2.resize(frame, (sw, sh), interpolation=cv2.INTER_AREA)
-            gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
-            frontal = self._face.detectMultiScale(gray, scaleFactor=1.2, minNeighbors=7, minSize=(24, 24))
-            profile = self._profile.detectMultiScale(gray, scaleFactor=1.2, minNeighbors=6, minSize=(24, 24))
-            gray_flip = cv2.flip(gray, 1)
-            profile_flip = self._profile.detectMultiScale(gray_flip, scaleFactor=1.2, minNeighbors=6, minSize=(24, 24))
-            sx = float(frame.shape[1]) / float(sw)
-            sy = float(frame.shape[0]) / float(sh)
-            for (x, y, w, h) in list(frontal):
-                fx = float(x * sx)
-                fy = float(y * sy)
-                fw = float(w * sx)
-                fh = float(h * sy)
-                px = fx - (0.9 * fw)
-                py = fy - (0.5 * fh)
-                pw = fw * 2.8
-                ph = fh * 3.7
-                cand = (px, py, pw, ph)
-                if self._plausible_person_box(frame.shape, cand):
-                    boxes.append(cand)
-            for (x, y, w, h) in list(profile):
-                fx = float(x * sx)
-                fy = float(y * sy)
-                fw = float(w * sx)
-                fh = float(h * sy)
-                px = fx - (0.75 * fw)
-                py = fy - (0.45 * fh)
-                pw = fw * 2.4
-                ph = fh * 3.5
-                cand = (px, py, pw, ph)
-                if self._plausible_person_box(frame.shape, cand):
-                    boxes.append(cand)
-            for (x, y, w, h) in list(profile_flip):
-                x = (sw - x - w)
-                fx = float(x * sx)
-                fy = float(y * sy)
-                fw = float(w * sx)
-                fh = float(h * sy)
-                px = fx - (0.75 * fw)
-                py = fy - (0.45 * fh)
-                pw = fw * 2.4
-                ph = fh * 3.5
-                cand = (px, py, pw, ph)
-                if self._plausible_person_box(frame.shape, cand):
-                    boxes.append(cand)
-        except Exception:
-            pass
-
-        # Legacy HOG path intentionally disabled.
         return boxes
 
     def _run_yolo_detector_only(self, frame: np.ndarray) -> list[tuple[float, float, float, float]]:
@@ -862,7 +806,7 @@ class SingleTargetTracker:
                         pass
             self._last_detect_ts = ts
         dbg.detect_ms = (time.time() - t_detect0) * 1000.0
-        dbg.detector_backend = self._yolo_backend if self._yolo_loaded else "cascade_fallback"
+        dbg.detector_backend = self._yolo_backend if self._yolo_loaded else "none"
 
         hint_center = None
         hint_person_bb = None

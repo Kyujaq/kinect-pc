@@ -1,0 +1,23 @@
+{
+  "_comment": "Zone definitions for kinect_hub zone classification.",
+  "_format": "Each zone: {name, x_min, x_max, z_min, z_max} in Kinect world coords (metres). X: negative=left, positive=right. Z: distance from sensor.",
+  "_note": "First matching zone wins. Copy this to C:\\Users\\Q\\Glados-Kinect\\config\\zones.json on the laptop and edit.",
+  "zones": [
+    {
+      "_example": true,
+      "name": "desk",
+      "x_min": -1.0,
+      "x_max": 1.0,
+      "z_min": 0.5,
+      "z_max": 2.0
+    },
+    {
+      "_example": true,
+      "name": "couch",
+      "x_min": -2.0,
+      "x_max": 0.0,
+      "z_min": 2.0,
+      "z_max": 4.0
+    }
+  ]
+}
